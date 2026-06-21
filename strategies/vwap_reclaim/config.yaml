@@ -17,6 +17,11 @@ params:
   use_trend_filter: 1      # 1 = only fade WITH the macro trend; 0 = off
   ema_period: 200
   trend_slope_lookback: 50
+  # Volatility-ceiling filter: skip entries when band half-width / price exceeds the cap
+  use_vol_filter: 0        # 1 = on; max_band_width_pct is the cap (e.g. 0.05 = 5%)
+  max_band_width_pct: 0.05
+  # Confluence: require weekly AND monthly band breach to agree (1 = on)
+  require_confluence: 0
 # NOTE: the walk-forward optimizer (IVS + robustness metrics) only supports
 # NUMERIC param_space values — categorical params (anchor, tp_target, direction)
 # must stay fixed in `params` and are treated as separate variants/presets,

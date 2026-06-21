@@ -45,10 +45,39 @@ class VWAPReclaim(BaseStrategy):
         use_trend_filter = int(p.get("use_trend_filter", 1))
         ema_period = int(p.get("ema_period", 200))
         trend_slope_lookback = int(p.get("trend_slope_lookback", 50))
+        use_vol_filter = int(p.get("use_vol_filter", 0))
+        max_band_width_pct = float(p.get("max_band_width_pct", 0.05))
+        require_confluence = int(p.get("require_confluence", 0))
         window = self._reclaim_window_bars(data, float(p.get("reclaim_window_hours", 4)))
 
         orig_cols = data.columns
         df = add_anchored_vwap(data, anchor=anchor, n_std=band_mult)
+
+        # Confluence: confirm the band breach on the OTHER anchor too (weekly+monthly
+        # must agree) — fewer, higher-conviction entries.
+        if require_confluence:
+            other = "monthly" if anchor == "weekly" else "weekly"
+            df2 = add_anchored_vwap(data, anchor=other, n_std=band_mult)
+            df = df.with_columns(
+                [
+                    df2["vwap_lower"].alias("_conf_lower"),
+                    df2["vwap_upper"].alias("_conf_upper"),
+                ]
+            )
+            conf_below = pl.col("close") < pl.col("_conf_lower")
+            conf_above = pl.col("close") > pl.col("_conf_upper")
+        else:
+            conf_below = pl.lit(True)
+            conf_above = pl.lit(True)
+
+        # Volatility-ceiling filter: skip entries when the band half-width relative to
+        # price is extreme (high-vol regimes) — that is where the σ-stop becomes a huge
+        # dollar move and produces the fat-tail losers. Null width => not allowed.
+        band_width = (band_mult * pl.col("vwap_std")) / pl.col("vwap")
+        if use_vol_filter:
+            vol_ok = (band_width <= max_band_width_pct).fill_null(False)
+        else:
+            vol_ok = pl.lit(True)
 
         # Trend-alignment filter: only fade extremes WITH the macro trend
         # (buy dips in an uptrend, sell rips in a downtrend). Avoids fading strong
@@ -66,8 +95,8 @@ class VWAPReclaim(BaseStrategy):
 
         df = df.with_columns(
             [
-                (pl.col("close") < pl.col("vwap_lower")).fill_null(False).alias("below"),
-                (pl.col("close") > pl.col("vwap_upper")).fill_null(False).alias("above"),
+                ((pl.col("close") < pl.col("vwap_lower")) & conf_below).fill_null(False).alias("below"),
+                ((pl.col("close") > pl.col("vwap_upper")) & conf_above).fill_null(False).alias("above"),
             ]
         )
         df = self._run_length(df, "below", "bars_below")
@@ -84,8 +113,8 @@ class VWAPReclaim(BaseStrategy):
             & (pl.col("bars_above").shift(1) <= window)
         )
 
-        long_trigger = (reclaim_long & uptrend_ok) if direction in ("both", "long") else pl.lit(False)
-        short_trigger = (reclaim_short & downtrend_ok) if direction in ("both", "short") else pl.lit(False)
+        long_trigger = (reclaim_long & uptrend_ok & vol_ok) if direction in ("both", "long") else pl.lit(False)
+        short_trigger = (reclaim_short & downtrend_ok & vol_ok) if direction in ("both", "short") else pl.lit(False)
 
         entry_signal = (
             pl.when(long_trigger).then(pl.lit(1, dtype=pl.Int8))

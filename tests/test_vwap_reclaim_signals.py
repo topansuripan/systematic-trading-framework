@@ -80,6 +80,24 @@ def test_trend_filter_suppresses_counter_trend_longs():
     assert longs_on < longs_off      # the filter removes counter-trend longs
 
 
+def test_vol_filter_suppresses_entries_when_bands_too_wide():
+    # The sharp dip makes the volume-weighted band very wide; a tiny width ceiling
+    # should filter the entry out entirely, while the filter-off case still enters.
+    closes = [100, 100, 100, 100, 100, 100, 100, 80, 80, 100, 100, 100]
+    off = VWAPReclaim(_params(use_vol_filter=0)).generate_signals(_df([float(c) for c in closes]))
+    on = VWAPReclaim(_params(use_vol_filter=1, max_band_width_pct=0.001)).generate_signals(_df([float(c) for c in closes]))
+    assert 1 in off["signal"].to_list()
+    assert on["signal"].to_list().count(1) == 0
+
+
+def test_confluence_is_stricter_or_equal():
+    # Requiring weekly+monthly agreement can only reduce (never increase) entries.
+    closes = [100, 100, 100, 100, 100, 100, 100, 80, 80, 100, 100, 100]
+    base = VWAPReclaim(_params(require_confluence=0)).generate_signals(_df([float(c) for c in closes]))["signal"].to_list().count(1)
+    conf = VWAPReclaim(_params(require_confluence=1)).generate_signals(_df([float(c) for c in closes]))["signal"].to_list().count(1)
+    assert conf <= base
+
+
 def test_no_entry_when_breach_never_happens():
     # Perfectly flat: no band breach, so no entries at all.
     closes = [100] * 20
