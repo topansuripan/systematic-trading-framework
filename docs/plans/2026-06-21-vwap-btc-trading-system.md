@@ -737,6 +737,23 @@ Wire `LiveBroker` (mainnet keys from `.env`), require the typed-confirmation mod
   (b) a structurally different VWAP use (trend/continuation rather than fade); (c) accept it's marginal
   and paper-trade to gather live data. Current config = best ≥50-trade variant (1h/monthly/sl2.5).
 
+### Iteration 3 — NEW strategy `vwap_trend` (band-breakout trend continuation) (2026-06-21)
+- Flipped the thesis: enter on band BREAKOUT in the macro-trend direction, ride until VWAP is lost.
+  Healthy inverted asymmetry (win rate ~28%, big wins / small losses) — opposite of the reclaim.
+- 36-variant sweep (timeframe×anchor×band_mult×trend_filter, last 1500 days): **monthly anchor dominates**
+  — 20 variants with PF>1, ≥50 trades, positive return. Best IN-SAMPLE: 1h/monthly/band1.5/no-trend-filter
+  = **+9.23% / PF 1.27 / Sharpe 2.29 / maxDD 3.27%** over 286 trades. Best Sharpe seen 4.08 (15m/monthly).
+- BUT walk-forward validation of the best: **FAIL** (WFO 1/5 consistency 40%, OOS Sharpe ~0, holdout −1.0%
+  PF 0.82, Monte Carlo only 21% profitable paths). The in-sample edge is regime-dependent, not robust.
+
+### Overall conclusion after 3 iterations / 2 strategy archetypes (~80 backtests, 4 validations)
+Neither a VWAP **mean-reversion** (fade) nor a VWAP **trend-continuation** (follow) strategy — single-symbol,
+BTC, with trend/vol/confluence filters and parameter sweeps — passes the framework's walk-forward + Monte
+Carlo + holdout validation. In-sample numbers can look good (PF up to 2.7, Sharpe up to 4); the out-of-sample
+tests consistently reject them. **A simple single-symbol VWAP strategy does not have a robust, deployable
+edge on BTC.** The framework is doing exactly its job: catching overfit before real money.
+Highest-potential remaining lever = a multi-symbol PORTFOLIO (needs a multi-asset backtester — net-new work).
+
 ### Environment notes discovered during Phase 0
 - Norton AV does TLS interception → `api.bybit.com` market-data endpoints return empty 200s and
   certificate verification fails. Fixes applied: `exchange.base_url: https://api.bytick.com`
