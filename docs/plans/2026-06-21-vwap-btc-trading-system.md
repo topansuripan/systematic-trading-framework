@@ -718,6 +718,25 @@ Wire `LiveBroker` (mainnet keys from `.env`), require the typed-confirmation mod
   (more trades → better stats), or require prev-period-VWAP / weekly+monthly confluence.
 - **Gate:** per plan, live executor (Phase 5–6) is NOT to be enabled until a config PASSES. Not built.
 
+### Iteration 1 — trend-alignment filter (2026-06-21)
+- Added "fade only with the macro trend" filter. Helped: turned the −5% no-filter variants to
+  ~break-even. 8-variant sweep best-with-≥50-trades = 15m/weekly/filter-on (PF 0.82). Still FAIL.
+
+### Iteration 2 — volatility-ceiling filter + weekly/monthly confluence (2026-06-21)
+- 36-variant sweep (timeframe×anchor×vol_filter×max_bw×confluence×sl). Key finding:
+  - Confluence + vol-filter produce **high-PF but rare** setups: e.g. 1h/weekly/vol(0.06)/confluence/sl2.5
+    = **PF 2.71, Sharpe 6.2** — but only **23 trades** over 2 years (statistically thin).
+  - Best variant with ≥50 trades = 1h/monthly/no-filters/sl2.5: PF 1.165, +0.39%/2yr (marginal).
+  - Re-validation of that variant: **FAIL** (WFO 2/5, Multi-Metric 2/9, Monte Carlo FAIL; Holdout PASS but only 20 trades).
+- **Conclusion after 2 iterations:** the higher-quality the VWAP-reclaim signal (confluence/vol-filtered),
+  the rarer it gets — too few trades on a SINGLE symbol to pass walk-forward/Monte-Carlo validation.
+  The frequent variants are unprofitable; the profitable-looking ones are low-sample noise.
+  A simple single-symbol VWAP mean-reversion does not have a robust, deployable edge on BTC.
+- **Realistic paths forward:** (a) multi-symbol PORTFOLIO of the high-PF confluence setup (multiplies
+  trade frequency at the same edge — needs a multi-asset backtester, beyond this framework today);
+  (b) a structurally different VWAP use (trend/continuation rather than fade); (c) accept it's marginal
+  and paper-trade to gather live data. Current config = best ≥50-trade variant (1h/monthly/sl2.5).
+
 ### Environment notes discovered during Phase 0
 - Norton AV does TLS interception → `api.bybit.com` market-data endpoints return empty 200s and
   certificate verification fails. Fixes applied: `exchange.base_url: https://api.bytick.com`
