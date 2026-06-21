@@ -694,4 +694,14 @@ Wire `LiveBroker` (mainnet keys from `.env`), require the typed-confirmation mod
 
 ## Results log
 
-_(append backtest/validation metrics here as Phase 2 runs complete)_
+### Backtest — default params, BTC/USDT 1h, last 365 days (2026-06-21)
+- Params: anchor=weekly, band_mult=2.0, reclaim_window=4h, tp_target=vwap, sl_band_mult=3.0, direction=both
+- Trades: 195 (88 long / 107 short) · Win rate: **60.5%** · Profit factor: **0.96**
+- Total return: −0.45% · Sharpe: −0.85 · Max DD: 1.98% · Expectancy: −$0.23/trade
+- Avg win $8.53 · worst trade −$150.14
+- **Read:** high win rate + tiny DD but a few outsized losers push PF just under 1. The 3σ
+  stop is too wide for the small mean-reversion edge → asymmetric payoff. Tuning candidates:
+  tighter stop (sl_band_mult 2.5), opposite_band TP, shorter reclaim window. Run walk-forward
+  validation to optimize per-window and get a robustness verdict.
+
+_(validation results appended below as runs complete)_
