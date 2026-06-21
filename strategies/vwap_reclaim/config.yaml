@@ -1,0 +1,63 @@
+name: vwap_reclaim
+description: Anchored-VWAP band breach + reclaim mean-reversion (long+short)
+pairs:
+  - BTC/USDT:USDT
+timeframe: 1h
+optimization:
+  method: grid
+  objective: sharpe
+params:
+  anchor: weekly
+  band_mult: 2.0
+  reclaim_window_hours: 4
+  tp_target: vwap
+  sl_band_mult: 3.0
+  direction: both
+param_space:
+  band_mult: [1.5, 2.0, 2.5]
+  reclaim_window_hours: [2, 4, 6]
+  tp_target: [vwap, opposite_band]
+  sl_band_mult: [2.5, 3.0, 3.5]
+  direction: [both, long, short]
+position_sizing:
+  mode: percent_equity
+  percent_equity: 0.10
+  max_position_value: 50000
+validation:
+  walk_forward:
+    train_days: 360
+    test_days: 90
+    holdout_pct: 0.10
+    min_trades_per_window: 20
+    param_selection_method: island_volume
+    window_selection_method: ivs
+  monte_carlo:
+    n_simulations: 10000
+    skip_pct: 0.1
+    slippage_pip: 1.0
+    entry_delay_bars: 1
+    pip_value: 0.1
+    max_dd_increase_pct: 25.0
+  multi_metric_standard:
+    sharpe_min: 1.0
+    sortino_min: 1.0
+    calmar_min: 1.0
+    cagr_min_pct: 10.0
+    max_drawdown_max_pct: 30.0
+    recovery_factor_min: 2.0
+    profit_factor_min: 1.5
+    win_rate_min_pct: 30.0
+    expectancy_min: 0.0
+    wfe_min_pct: 50.0
+    cv_max_pct: 20.0
+    conditional_min_pct: 75.0
+order_management:
+  entry:
+    type: market
+  take_profit:
+    type: none
+  stop_loss:
+    type: none
+  trailing_stop:
+    enabled: false
+  max_holding_bars: 0
