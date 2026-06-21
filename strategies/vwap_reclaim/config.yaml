@@ -13,12 +13,14 @@ params:
   tp_target: vwap
   sl_band_mult: 3.0
   direction: both
+# NOTE: the walk-forward optimizer (IVS + robustness metrics) only supports
+# NUMERIC param_space values — categorical params (anchor, tp_target, direction)
+# must stay fixed in `params` and are treated as separate variants/presets,
+# selected per run (and from the dashboard). Only numeric knobs are optimized.
 param_space:
   band_mult: [1.5, 2.0, 2.5]
   reclaim_window_hours: [2, 4, 6]
-  tp_target: [vwap, opposite_band]
-  sl_band_mult: [2.5, 3.0, 3.5]
-  direction: [both, long, short]
+  sl_band_mult: [2.0, 2.5, 3.0, 3.5]
 position_sizing:
   mode: percent_equity
   percent_equity: 0.10
