@@ -704,4 +704,24 @@ Wire `LiveBroker` (mainnet keys from `.env`), require the typed-confirmation mod
   tighter stop (sl_band_mult 2.5), opposite_band TP, shorter reclaim window. Run walk-forward
   validation to optimize per-window and get a robustness verdict.
 
-_(validation results appended below as runs complete)_
+### Walk-forward validation — quick-test, 730 days, 1h (2026-06-21)
+- Optimized params (IVS): band_mult≈1.98, reclaim_window≈3.6h, sl_band_mult≈2.66
+- **FINAL VERDICT: FAIL**
+  - WFO Robustness: FAIL (3/5) — low consistency, likely overfit/market-dependent
+  - Multi-Metric Standard: FAIL (3/9) — low Sharpe/Sortino/Calmar (CV passed at 8%)
+  - Monte Carlo (10k): FAIL — fragile under stress, drawdown +35.4%
+  - Holdout (true unseen): FAIL — Sharpe −4.98, PF 0.73, −0.8% (Max DD 1.85% passed)
+- **Conclusion:** the VWAP-reclaim idea as designed is NOT robustly profitable on BTC 1h.
+  High win rate + tiny DD but negative expectancy (asymmetric losers) and no out-of-sample edge.
+- **Iteration ideas before any live trading:** fix the payoff asymmetry (tighter/structured stop,
+  partial TP), add a trend/volatility regime filter, try the monthly anchor and 15m timeframe
+  (more trades → better stats), or require prev-period-VWAP / weekly+monthly confluence.
+- **Gate:** per plan, live executor (Phase 5–6) is NOT to be enabled until a config PASSES. Not built.
+
+### Environment notes discovered during Phase 0
+- Norton AV does TLS interception → `api.bybit.com` market-data endpoints return empty 200s and
+  certificate verification fails. Fixes applied: `exchange.base_url: https://api.bytick.com`
+  (Bybit mirror, reachable) in global_config; venv `sitecustomize.py` disables TLS verify for
+  the venv (public data only). For npm, the frontend used `NODE_EXTRA_CA_CERTS`.
+- `data/inspect.py` shadows stdlib `inspect` when running `python data/fetcher.py` directly;
+  run as a module from repo root instead: `python -m data.fetcher ...`.
