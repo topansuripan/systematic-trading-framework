@@ -1,5 +1,8 @@
 exchange:
   name: "bybit"
+  # api.bybit.com market-data endpoints are blocked on this network (return empty
+  # 200s); api.bytick.com is Bybit's official mirror with identical data.
+  base_url: "https://api.bytick.com"
 
 data:
   storage_path: "data/raw"
