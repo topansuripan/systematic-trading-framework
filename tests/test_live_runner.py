@@ -23,8 +23,8 @@ CONFIG = os.path.join(REPO_ROOT, "strategies", "vwap_reclaim", "config.yaml")
 # Slice end-indices (inclusive) that yield the named last-bar signal on the
 # committed 1h parquet with the committed config params. Found by replaying the
 # strategy over the full series. Robust because the signal is strictly causal.
-LONG_END_IDX = 400
-SHORT_END_IDX = 542
+LONG_END_IDX = 1617
+SHORT_END_IDX = 250
 
 
 def _params() -> dict:
@@ -115,8 +115,8 @@ def test_step_flat_signal_closes_open_long(store):
     broker.place_market("buy", 5.0)  # pre-existing long
     store.upsert_position("BTC/USDT:USDT", qty=5.0, entry_price=100.0, ts=1.0)
     # A slice whose last signal is flat: use the long slice but trim to where
-    # signal is 0. Index 350 on the committed series is flat.
-    df = pl.read_parquet(REAL_1H).head(351)
+    # signal is 0. Index 382 on the committed series is flat.
+    df = pl.read_parquet(REAL_1H).head(383)
     assert desired_position(df, _params()) == 0  # guard: this slice is flat
     caps = RiskCaps(max_position_notional=1_000_000.0, max_leverage=100.0)
     res = step(broker, store, _params(), caps, price=105.0, df=df)
@@ -165,7 +165,7 @@ def test_step_persists_position_to_state(store):
 def test_step_hold_when_already_flat_and_desired_flat(store):
     _require_data()
     broker = InternalPaperBroker(starting_cash=10_000.0)
-    df = pl.read_parquet(REAL_1H).head(351)
+    df = pl.read_parquet(REAL_1H).head(383)
     assert desired_position(df, _params()) == 0
     caps = RiskCaps()
     res = step(broker, store, _params(), caps, price=100.0, df=df)

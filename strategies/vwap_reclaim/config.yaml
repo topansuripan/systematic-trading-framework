@@ -2,16 +2,16 @@ name: vwap_reclaim
 description: Anchored-VWAP band breach + reclaim mean-reversion (long+short)
 pairs:
   - BTC/USDT:USDT
-timeframe: 15m
+timeframe: 1h
 optimization:
   method: grid
   objective: sharpe
 params:
-  anchor: weekly
+  anchor: monthly
   band_mult: 2.0
   reclaim_window_hours: 4
   tp_target: vwap
-  sl_band_mult: 3.0
+  sl_band_mult: 2.5
   direction: both
   # Trend-alignment filter (fixed, not optimized — keeps the grid lean / less overfit):
   use_trend_filter: 1      # 1 = only fade WITH the macro trend; 0 = off

@@ -1,7 +1,16 @@
 """VWAP-Reclaim variant sweep.
 
-Evaluates an 8-variant matrix (timeframe x anchor x use_trend_filter, direction=both)
-over the last 730 days and prints a ranked table (by profit_factor desc, then sharpe).
+Evaluates an expanded variant matrix over the last 730 days and prints a ranked
+table (by profit_factor desc, then sharpe desc).
+
+Matrix (direction=both, use_trend_filter=1, band_mult=2.0, reclaim_window_hours=4,
+tp_target=vwap):
+  - base (timeframe, anchor) in {(15m, weekly), (1h, weekly), (1h, monthly)}
+  - use_vol_filter in {0, 1}; when 1, max_band_width_pct in {0.03, 0.06}
+    (when 0, a single run with vol filter off)
+  - require_confluence in {0, 1}
+  - sl_band_mult in {2.5, 3.0}
+=> 3 bases x 3 (vol settings) x 2 (confluence) x 2 (sl) = 36 backtests.
 
 Mirrors run.py's run_backtest_mode: it loads data via data.storage.load_ohlcv, builds the
 config dict the SAME way (_merge_configs over global + strategy YAML, with position_sizing
@@ -38,10 +47,19 @@ STORAGE_PATH = str(PROJECT_ROOT / "data" / "raw")
 PAIR = "BTC/USDT:USDT"
 LOOKBACK_DAYS = 730
 
-TIMEFRAMES = ["15m", "1h"]
-ANCHORS = ["weekly", "monthly"]
-TREND_FILTERS = [0, 1]
+# Fixed across the whole matrix.
 DIRECTION = "both"
+USE_TREND_FILTER = 1
+BAND_MULT = 2.0
+RECLAIM_WINDOW_HOURS = 4
+TP_TARGET = "vwap"
+
+# Swept dimensions.
+BASES = [("15m", "weekly"), ("1h", "weekly"), ("1h", "monthly")]
+# (use_vol_filter, max_band_width_pct). When the filter is off, max_bw is irrelevant.
+VOL_SETTINGS = [(0, None), (1, 0.03), (1, 0.06)]
+CONFLUENCE = [0, 1]
+SL_BAND_MULTS = [2.5, 3.0]
 
 
 def _merge_configs(strategy_config: dict, global_config: dict) -> dict:
@@ -102,7 +120,10 @@ def _load_data(timeframe: str) -> pl.DataFrame:
 def evaluate_variant(
     timeframe: str,
     anchor: str,
-    use_trend_filter: int,
+    use_vol_filter: int,
+    max_band_width_pct,
+    require_confluence: int,
+    sl_band_mult: float,
     global_config: dict,
     base_strategy_config: dict,
     data_cache: dict,
@@ -110,7 +131,10 @@ def evaluate_variant(
     record = {
         "timeframe": timeframe,
         "anchor": anchor,
-        "trend_filter": use_trend_filter,
+        "use_vol_filter": use_vol_filter,
+        "max_band_width_pct": max_band_width_pct,
+        "require_confluence": require_confluence,
+        "sl_band_mult": sl_band_mult,
         "total_trades": 0,
         "win_rate": float("nan"),
         "profit_factor": float("nan"),
@@ -125,16 +149,24 @@ def evaluate_variant(
             data_cache[timeframe] = _load_data(timeframe)
         data = data_cache[timeframe]
 
-        # Build a per-variant strategy config (defaults from config.yaml, override
-        # anchor / use_trend_filter / direction; keep all other params at defaults).
+        # Build a per-variant strategy config (defaults from config.yaml, override the
+        # swept dimensions; keep all other params at the fixed values).
         strat_cfg = {
             **base_strategy_config,
             "timeframe": timeframe,
         }
         params = dict(base_strategy_config.get("params", {}))
         params["anchor"] = anchor
-        params["use_trend_filter"] = use_trend_filter
         params["direction"] = DIRECTION
+        params["use_trend_filter"] = USE_TREND_FILTER
+        params["band_mult"] = BAND_MULT
+        params["reclaim_window_hours"] = RECLAIM_WINDOW_HOURS
+        params["tp_target"] = TP_TARGET
+        params["use_vol_filter"] = use_vol_filter
+        if use_vol_filter and max_band_width_pct is not None:
+            params["max_band_width_pct"] = max_band_width_pct
+        params["require_confluence"] = require_confluence
+        params["sl_band_mult"] = sl_band_mult
         strat_cfg["params"] = params
 
         merged = _merge_configs(strat_cfg, global_config)
@@ -173,8 +205,10 @@ def _sort_key(rec: dict):
     return (-pf, -sh)
 
 
-def _fmt(value: float, fmt: str) -> str:
-    if value != value:  # NaN
+def _fmt(value, fmt: str) -> str:
+    if value is None:
+        return "-"
+    if isinstance(value, float) and value != value:  # NaN
         return "n/a"
     return format(value, fmt)
 
@@ -187,44 +221,54 @@ def main() -> None:
 
     data_cache: dict = {}
     results = []
-    for timeframe in TIMEFRAMES:
-        for anchor in ANCHORS:
-            for trend_filter in TREND_FILTERS:
-                print(
-                    f"Evaluating tf={timeframe} anchor={anchor} "
-                    f"trend_filter={trend_filter} ...",
-                    flush=True,
-                )
-                rec = evaluate_variant(
-                    timeframe,
-                    anchor,
-                    trend_filter,
-                    global_config,
-                    base_strategy_config,
-                    data_cache,
-                )
-                if rec["status"] != "ok":
-                    print(f"  -> {rec['status']} (trades={rec['total_trades']})")
-                results.append(rec)
+    for timeframe, anchor in BASES:
+        for use_vol_filter, max_bw in VOL_SETTINGS:
+            for require_confluence in CONFLUENCE:
+                for sl_band_mult in SL_BAND_MULTS:
+                    print(
+                        f"Evaluating tf={timeframe} anchor={anchor} "
+                        f"vol={use_vol_filter} max_bw={max_bw} "
+                        f"conf={require_confluence} sl={sl_band_mult} ...",
+                        flush=True,
+                    )
+                    rec = evaluate_variant(
+                        timeframe,
+                        anchor,
+                        use_vol_filter,
+                        max_bw,
+                        require_confluence,
+                        sl_band_mult,
+                        global_config,
+                        base_strategy_config,
+                        data_cache,
+                    )
+                    if rec["status"] != "ok":
+                        print(f"  -> {rec['status']} (trades={rec['total_trades']})")
+                    results.append(rec)
 
     results.sort(key=_sort_key)
 
     header = (
-        f"{'timeframe':<10} {'anchor':<8} {'trend':<6} {'trades':>7} "
-        f"{'win%':>7} {'PF':>7} {'Sharpe':>8} {'return%':>9} {'maxDD%':>8}  status"
+        f"{'base':<13} {'vol':>3} {'max_bw':>7} {'conf':>4} {'sl':>4} "
+        f"{'trades':>7} {'win%':>6} {'PF':>7} {'Sharpe':>8} "
+        f"{'return%':>9} {'maxDD%':>8}  status"
     )
     line = "=" * len(header)
     print("\n" + line)
-    print("VWAP-RECLAIM VARIANT SWEEP  (last 730d, BTC/USDT:USDT, direction=both)")
+    print("VWAP-RECLAIM EXPANDED VARIANT SWEEP  (last 730d, BTC/USDT:USDT, direction=both)")
+    print("Fixed: use_trend_filter=1, band_mult=2.0, reclaim_window_hours=4, tp_target=vwap")
     print("Sorted by profit_factor desc, then sharpe desc")
     print(line)
     print(header)
     print("-" * len(header))
     for r in results:
+        base = f"{r['timeframe']}/{r['anchor']}"
         print(
-            f"{r['timeframe']:<10} {r['anchor']:<8} {r['trend_filter']:<6} "
+            f"{base:<13} {r['use_vol_filter']:>3} "
+            f"{_fmt(r['max_band_width_pct'], '.2f'):>7} "
+            f"{r['require_confluence']:>4} {r['sl_band_mult']:>4} "
             f"{r['total_trades']:>7} "
-            f"{_fmt(r['win_rate'], '.1f'):>7} "
+            f"{_fmt(r['win_rate'], '.1f'):>6} "
             f"{_fmt(r['profit_factor'], '.3f'):>7} "
             f"{_fmt(r['sharpe_ratio'], '.3f'):>8} "
             f"{_fmt(r['total_return_pct'], '.2f'):>9} "
@@ -249,11 +293,19 @@ def main() -> None:
                 r["sharpe_ratio"] if r["sharpe_ratio"] == r["sharpe_ratio"] else float("-inf"),
             ),
         )
+        any_pf_gt_1 = any(r["profit_factor"] > 1.0 for r in qualified)
+        note = "" if best["profit_factor"] > 1.0 else "  (WARNING: PF<=1 — not profitable)"
         print(
             f"\nBEST (>=50 trades, by PF): tf={best['timeframe']} "
-            f"anchor={best['anchor']} trend_filter={best['trend_filter']} "
-            f"| PF={best['profit_factor']:.3f} Sharpe={best['sharpe_ratio']:.3f} "
-            f"trades={best['total_trades']} return%={best['total_return_pct']:.2f}"
+            f"anchor={best['anchor']} vol={best['use_vol_filter']} "
+            f"max_bw={_fmt(best['max_band_width_pct'], '.2f')} "
+            f"conf={best['require_confluence']} sl={best['sl_band_mult']} "
+            f"| PF={best['profit_factor']:.3f} Sharpe={_fmt(best['sharpe_ratio'], '.3f')} "
+            f"trades={best['total_trades']} return%={best['total_return_pct']:.2f}{note}"
+        )
+        print(
+            f"Any qualifying variant (>=50 trades) with PF>1: "
+            f"{'YES' if any_pf_gt_1 else 'NO'}"
         )
     else:
         print("\nNo variant has >=50 trades. Inspect table above for the closest candidates.")

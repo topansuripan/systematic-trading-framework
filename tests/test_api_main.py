@@ -47,7 +47,7 @@ def test_list_strategies_includes_vwap_reclaim():
     assert "vwap_reclaim" in names
     s = next(s for s in data if s["name"] == "vwap_reclaim")
     assert "description" in s and "timeframe" in s and "pairs" in s
-    assert s["timeframe"] == "15m"
+    assert s["timeframe"] == "1h"
 
 
 def test_get_strategy_config():
