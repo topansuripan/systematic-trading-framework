@@ -66,6 +66,20 @@ def test_returns_original_columns_plus_signal():
     assert set(out.columns) == {"timestamp", "open", "high", "low", "close", "volume", "signal"}
 
 
+def test_trend_filter_suppresses_counter_trend_longs():
+    # A clear downtrend with a sharp dip + reclaim. Filter ON should suppress the
+    # counter-trend long (you don't buy dips in a downtrend); filter OFF allows it.
+    down = [130 - i for i in range(22)]      # 130..109 declining
+    dip_reclaim = [95, 108, 106, 104, 102]   # sharp dip below band, then reclaim, resume down
+    closes = down + dip_reclaim
+    on = VWAPReclaim(_params(use_trend_filter=1, ema_period=5, trend_slope_lookback=3))
+    off = VWAPReclaim(_params(use_trend_filter=0, ema_period=5, trend_slope_lookback=3))
+    longs_on = on.generate_signals(_df([float(c) for c in closes]))["signal"].to_list().count(1)
+    longs_off = off.generate_signals(_df([float(c) for c in closes]))["signal"].to_list().count(1)
+    assert longs_off >= 1            # without the filter, the counter-trend long is taken
+    assert longs_on < longs_off      # the filter removes counter-trend longs
+
+
 def test_no_entry_when_breach_never_happens():
     # Perfectly flat: no band breach, so no entries at all.
     closes = [100] * 20

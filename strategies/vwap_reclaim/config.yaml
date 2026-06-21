@@ -13,6 +13,10 @@ params:
   tp_target: vwap
   sl_band_mult: 3.0
   direction: both
+  # Trend-alignment filter (fixed, not optimized — keeps the grid lean / less overfit):
+  use_trend_filter: 1      # 1 = only fade WITH the macro trend; 0 = off
+  ema_period: 200
+  trend_slope_lookback: 50
 # NOTE: the walk-forward optimizer (IVS + robustness metrics) only supports
 # NUMERIC param_space values — categorical params (anchor, tp_target, direction)
 # must stay fixed in `params` and are treated as separate variants/presets,

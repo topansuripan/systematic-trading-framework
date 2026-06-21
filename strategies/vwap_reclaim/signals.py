@@ -19,6 +19,9 @@ class VWAPReclaim(BaseStrategy):
         bar_minutes = max(1, bar_minutes)
         return max(1, round(hours * 60 / bar_minutes))
 
+    def _ema(self, period: int) -> pl.Expr:
+        return pl.col("close").ewm_mean(alpha=2.0 / (period + 1), adjust=False)
+
     def _run_length(self, df: pl.DataFrame, flag: str, out: str) -> pl.DataFrame:
         """Add `out` = consecutive count of True in boolean column `flag` (0 where False)."""
         df = df.with_columns(
@@ -39,10 +42,27 @@ class VWAPReclaim(BaseStrategy):
         sl_band_mult = float(p.get("sl_band_mult", 3.0))
         tp_target = p.get("tp_target", "vwap")
         direction = p.get("direction", "both")
+        use_trend_filter = int(p.get("use_trend_filter", 1))
+        ema_period = int(p.get("ema_period", 200))
+        trend_slope_lookback = int(p.get("trend_slope_lookback", 50))
         window = self._reclaim_window_bars(data, float(p.get("reclaim_window_hours", 4)))
 
         orig_cols = data.columns
         df = add_anchored_vwap(data, anchor=anchor, n_std=band_mult)
+
+        # Trend-alignment filter: only fade extremes WITH the macro trend
+        # (buy dips in an uptrend, sell rips in a downtrend). Avoids fading strong
+        # trends, which is the source of the big losers. Null slope (insufficient
+        # history) is treated as "allowed" so it never blocks on short data.
+        ema = self._ema(ema_period)
+        df = df.with_columns(ema.alias("_ema"))
+        df = df.with_columns((pl.col("_ema") - pl.col("_ema").shift(trend_slope_lookback)).alias("_ema_slope"))
+        if use_trend_filter:
+            uptrend_ok = (pl.col("_ema_slope") >= 0).fill_null(True)
+            downtrend_ok = (pl.col("_ema_slope") <= 0).fill_null(True)
+        else:
+            uptrend_ok = pl.lit(True)
+            downtrend_ok = pl.lit(True)
 
         df = df.with_columns(
             [
@@ -64,8 +84,8 @@ class VWAPReclaim(BaseStrategy):
             & (pl.col("bars_above").shift(1) <= window)
         )
 
-        long_trigger = reclaim_long if direction in ("both", "long") else pl.lit(False)
-        short_trigger = reclaim_short if direction in ("both", "short") else pl.lit(False)
+        long_trigger = (reclaim_long & uptrend_ok) if direction in ("both", "long") else pl.lit(False)
+        short_trigger = (reclaim_short & downtrend_ok) if direction in ("both", "short") else pl.lit(False)
 
         entry_signal = (
             pl.when(long_trigger).then(pl.lit(1, dtype=pl.Int8))
