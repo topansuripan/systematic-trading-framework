@@ -165,7 +165,10 @@ def test_get_backtest_unknown_404():
     assert r.status_code == 404
 
 
-def test_live_status_stub():
+def test_live_status_is_paper_mode():
+    # Phase 5 replaced the stub: /live/status now returns the real (paper) state.
     r = client.get("/live/status")
     assert r.status_code == 200
-    assert r.json() == {"status": "not_implemented"}
+    body = r.json()
+    assert body["mode"] == "paper"
+    assert body["running"] is False

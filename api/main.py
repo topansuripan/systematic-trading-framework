@@ -315,8 +315,66 @@ def remove_preset(name: str) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# Live (Phase 5 stubs)
+# Live (Phase 5 — PAPER-ONLY executor; real money hard-gated off)
 # ---------------------------------------------------------------------------
+from live.service import get_service  # noqa: E402
+
+
+class LiveModeBody(BaseModel):
+    mode: str = Field(..., description="paper|real")
+    confirm: Optional[str] = None
+
+
+class RiskCapsBody(BaseModel):
+    per_trade_risk_pct: Optional[float] = None
+    max_position_notional: Optional[float] = None
+    max_leverage: Optional[float] = None
+    daily_loss_limit_pct: Optional[float] = None
+    max_concurrent: Optional[int] = None
+
+
 @app.get("/live/status")
 def live_status() -> dict:
-    return {"status": "not_implemented"}
+    return get_service().status()
+
+
+@app.post("/live/start")
+def live_start() -> dict:
+    return get_service().start()
+
+
+@app.post("/live/stop")
+def live_stop() -> dict:
+    return get_service().stop()
+
+
+@app.post("/live/mode")
+def live_mode(body: LiveModeBody) -> dict:
+    ok, reason = get_service().set_mode(body.mode, confirm=body.confirm)
+    if not ok:
+        # 403 for the real-money gate, 400 for an unknown mode.
+        status = 400 if body.mode not in ("paper", "real") else 403
+        raise HTTPException(status_code=status, detail=reason)
+    return {"status": "ok", "mode": body.mode, "detail": reason}
+
+
+@app.get("/live/positions")
+def live_positions() -> list[dict]:
+    return get_service().positions()
+
+
+@app.get("/live/trades")
+def live_trades(limit: int = 100) -> list[dict]:
+    return get_service().trades(limit=limit)
+
+
+@app.put("/live/risk-caps")
+def live_risk_caps(body: RiskCapsBody) -> dict:
+    caps = get_service().set_caps(body.model_dump(exclude_none=True))
+    from dataclasses import asdict
+    return {"status": "ok", "caps": asdict(caps)}
+
+
+@app.post("/live/kill")
+def live_kill() -> dict:
+    return get_service().kill()
