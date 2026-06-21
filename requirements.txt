@@ -12,3 +12,7 @@ streamlit>=1.30.0
 tqdm>=4.65.0
 ruptures
 hmmlearn>=0.3.0
+fastapi>=0.110
+uvicorn[standard]>=0.29
+pytest>=8.0
+python-dotenv>=1.0
