@@ -87,3 +87,6 @@ docs/unrelated/
 *.sqlite
 *.sqlite3
 
+
+# Python venv (this fork)
+.venv/
