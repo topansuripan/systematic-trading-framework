@@ -2,7 +2,7 @@ name: vwap_reclaim
 description: Anchored-VWAP band breach + reclaim mean-reversion (long+short)
 pairs:
   - BTC/USDT:USDT
-timeframe: 1h
+timeframe: 15m
 optimization:
   method: grid
   objective: sharpe
