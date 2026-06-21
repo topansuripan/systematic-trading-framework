@@ -90,3 +90,7 @@ docs/unrelated/
 
 # Python venv (this fork)
 .venv/
+
+# The Python `lib/` rule above must not swallow the frontend source dir.
+!frontend/src/lib/
+!frontend/src/lib/**
